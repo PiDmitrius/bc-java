@@ -2,6 +2,7 @@ package org.bouncycastle.tls;
 
 import java.io.IOException;
 import java.math.BigInteger;
+import java.security.spec.AlgorithmParameterSpec;
 import java.util.Hashtable;
 import java.util.Vector;
 
@@ -233,6 +234,12 @@ public class Add13CertificateStatusTest
         implements TlsCertificate
     {
         public TlsEncryptor createEncryptor(int tlsCertificateRole) throws IOException
+        {
+            throw new UnsupportedOperationException();
+        }
+
+        public TlsEncryptor createEncryptor(int tlsCertificateRole, int keyExchangeAlgorithm,
+            AlgorithmParameterSpec cipherParams) throws IOException
         {
             throw new UnsupportedOperationException();
         }

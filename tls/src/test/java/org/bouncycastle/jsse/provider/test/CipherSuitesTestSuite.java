@@ -29,6 +29,12 @@ public class CipherSuitesTestSuite
         {
             public boolean isIgnored(String cipherSuite)
             {
+                // The GOST suite needs an external JCA provider and a GOST key.
+                if (cipherSuite.startsWith("TLS_GOSTR"))
+                {
+                    return true;
+                }
+
                 /*
                  * TODO[jsse] jdk.tls.disabledAlgorithms default value doesn't permit these. Perhaps
                  * we could modify that security property when running this test suite.
