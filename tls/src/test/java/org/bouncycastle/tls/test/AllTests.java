@@ -1,6 +1,7 @@
 package org.bouncycastle.tls.test;
 
 import org.bouncycastle.test.PrintTestResult;
+import org.bouncycastle.tls.DTLSReassemblerTest;
 
 import junit.extensions.TestSetup;
 import junit.framework.Test;
@@ -30,6 +31,7 @@ public class AllTests
         suite.addTestSuite(DTLSProtocolTest.class);
         suite.addTestSuite(DTLSPSKProtocolTest.class);
         suite.addTestSuite(DTLSRawKeysProtocolTest.class);
+        suite.addTestSuite(DTLSReassemblerTest.class);
         suite.addTestSuite(JcaTlsProtocolHybridTest.class);
         suite.addTestSuite(JcaTlsProtocolKemTest.class);
         suite.addTestSuite(OCSPTest.class);
