@@ -2,13 +2,16 @@ package org.bouncycastle.tls.test;
 
 import java.util.Random;
 
+import org.bouncycastle.tls.ContentType;
 import org.bouncycastle.tls.DTLSClientProtocol;
 import org.bouncycastle.tls.DTLSRequest;
 import org.bouncycastle.tls.DTLSServerProtocol;
 import org.bouncycastle.tls.DTLSTransport;
 import org.bouncycastle.tls.DTLSVerifier;
 import org.bouncycastle.tls.DatagramTransport;
+import org.bouncycastle.tls.HandshakeType;
 import org.bouncycastle.tls.TlsServer;
+import org.bouncycastle.tls.TlsUtils;
 import org.bouncycastle.tls.crypto.TlsCrypto;
 import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.Strings;
@@ -20,13 +23,57 @@ public class DTLSProtocolTest
 {
     public void testClientServer() throws Exception
     {
+        implTestClientServer(1500, FilteredDatagramTransport.ALWAYS_ALLOW);
+    }
+
+    public void testFragmentedClientHello() throws Exception
+    {
+        implTestFragmentedClientHello(false);
+    }
+
+    public void testFragmentedClientHelloLoss() throws Exception
+    {
+        implTestFragmentedClientHello(true);
+    }
+
+    private void implTestFragmentedClientHello(final boolean loseLastFragment) throws Exception
+    {
+        final int[] lastFragments = new int[2];
+        implTestClientServer(150, new FilteredDatagramTransport.FilterPredicate()
+        {
+            public boolean allowPacket(byte[] buf, int off, int len)
+            {
+                int msgOff = off + 13;
+                if (ContentType.handshake == TlsUtils.readUint8(buf, off) && 0 == TlsUtils.readUint16(buf, off + 3)
+                    && HandshakeType.client_hello == TlsUtils.readUint8(buf, msgOff))
+                {
+                    int offset = TlsUtils.readUint24(buf, msgOff + 6);
+                    int length = TlsUtils.readUint24(buf, msgOff + 9);
+                    if (offset > 0 && offset + length == TlsUtils.readUint24(buf, msgOff + 1))
+                    {
+                        int seq = TlsUtils.readUint16(buf, msgOff + 4);
+                        return ++lastFragments[seq] > 1 || !loseLastFragment;
+                    }
+                }
+                return true;
+            }
+        });
+
+        // Only the ClientHello carrying the cookie needs to be reassembled.
+        assertTrue("initial ClientHello was not fragmented", lastFragments[0] > 0);
+        assertTrue("missing final fragment of the second ClientHello", lastFragments[1] >= (loseLastFragment ? 2 : 1));
+    }
+
+    private void implTestClientServer(int mtu, FilteredDatagramTransport.FilterPredicate allowSending) throws Exception
+    {
         MockDTLSClient client = new MockDTLSClient(null);
+        client.setHandshakeTimeoutMillis(30000);
         MockDTLSServer server = new MockDTLSServer();
 
         DTLSClientProtocol clientProtocol = new DTLSClientProtocol();
         DTLSServerProtocol serverProtocol = new DTLSServerProtocol();
 
-        MockDatagramAssociation network = new MockDatagramAssociation(1500);
+        MockDatagramAssociation network = new MockDatagramAssociation(mtu);
 
         ServerThread serverThread = new ServerThread(serverProtocol, server, network.getServer());
         serverThread.start();
@@ -34,6 +81,9 @@ public class DTLSProtocolTest
         DatagramTransport clientTransport = network.getClient();
 
         clientTransport = new UnreliableDatagramTransport(clientTransport, new Random(), 0, 0);
+
+        clientTransport = new FilteredDatagramTransport(clientTransport, FilteredDatagramTransport.ALWAYS_ALLOW,
+            allowSending);
 
         clientTransport = new LoggingDatagramTransport(clientTransport, System.out);
 

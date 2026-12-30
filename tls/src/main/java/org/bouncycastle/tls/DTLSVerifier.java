@@ -15,6 +15,12 @@ import org.bouncycastle.util.Arrays;
  * <p/>
  * RFC 4347 4.2.1 additionally recommends changing the secret frequently. This class does not handle that
  * internally, so the instance should be replaced instead.
+ * <p/>
+ * No state is kept for a client before its cookie has been verified. A fragmented ClientHello is therefore verified
+ * from its first fragment alone, which must hold all the fields that precede the extensions; other fragments are
+ * ignored here. Once the cookie is valid, {@link DTLSServerProtocol} receives the rest of the message from the
+ * client's transport as part of the handshake, subject to {@link TlsPeer#getMaxHandshakeMessageSize()} and
+ * {@link TlsPeer#getHandshakeTimeoutMillis()}.
  */
 public class DTLSVerifier
 {
@@ -52,16 +58,14 @@ public class DTLSVerifier
                 return null;
             }
 
+            /*
+             * RFC 6347 4.2.1. The cookie covers the parameters that the client MUST repeat unchanged (version,
+             * random, session_id, cipher_suites, compression_method), all of which precede the extensions.
+             */
             ByteArrayOutputStream macInput = new ByteArrayOutputStream(bodyLength);
-            ClientHello clientHello = ClientHello.parse(buf, macInput);
-            if (clientHello == null)
-            {
-                return null;
-            }
+            byte[] cookie = ClientHello.parseWithoutExtensions(buf, macInput).getCookie();
 
             long recordSeq = TlsUtils.readUint48(data, dataOff + 5);
-
-            byte[] cookie = clientHello.getCookie();
 
             TlsMAC mac = crypto.createHMAC(MACAlgorithm.hmac_sha256);
             mac.setKey(macKey, 0, macKey.length);
@@ -73,7 +77,7 @@ public class DTLSVerifier
             {
                 byte[] message = TlsUtils.copyOfRangeExact(data, msgOff, msgOff + msgLen);
 
-                return new DTLSRequest(recordSeq, message, clientHello);
+                return new DTLSRequest(recordSeq, message);
             }
 
             DTLSReliableHandshake.sendHelloVerifyRequest(sender, recordSeq, expectedCookie);

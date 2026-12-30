@@ -32,6 +32,7 @@ public class AllTests
         suite.addTestSuite(DTLSPSKProtocolTest.class);
         suite.addTestSuite(DTLSRawKeysProtocolTest.class);
         suite.addTestSuite(DTLSReassemblerTest.class);
+        suite.addTestSuite(DTLSVerifierTest.class);
         suite.addTestSuite(JcaTlsProtocolHybridTest.class);
         suite.addTestSuite(JcaTlsProtocolKemTest.class);
         suite.addTestSuite(OCSPTest.class);

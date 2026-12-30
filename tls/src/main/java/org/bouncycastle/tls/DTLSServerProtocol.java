@@ -112,29 +112,20 @@ public class DTLSServerProtocol
             server.getHandshakeTimeoutMillis(), server.getHandshakeResendTimeMillis(), request,
             Math.max(1024, server.getMaxHandshakeMessageSize()));
 
-        DTLSReliableHandshake.Message clientMessage = null;
+        request = null;
 
-        if (null == request)
+        DTLSReliableHandshake.Message clientMessage = handshake.receiveMessage();
+
+        if (clientMessage.getType() == HandshakeType.client_hello)
         {
-            clientMessage = handshake.receiveMessage();
-
-            if (clientMessage.getType() == HandshakeType.client_hello)
-            {
-                processClientHello(state, clientMessage.getBody());
-            }
-            else
-            {
-                throw new TlsFatalAlert(AlertDescription.unexpected_message);
-            }
-
-            clientMessage = null;
+            processClientHello(state, clientMessage.getBody());
         }
         else
         {
-            processClientHello(state, request.getClientHello());
-
-            request = null;
+            throw new TlsFatalAlert(AlertDescription.unexpected_message);
         }
+
+        clientMessage = null;
 
         {
             byte[] serverHelloBody = generateServerHello(state);
