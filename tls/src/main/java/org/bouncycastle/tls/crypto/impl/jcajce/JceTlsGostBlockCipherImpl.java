@@ -7,7 +7,6 @@ import javax.crypto.Cipher;
 import javax.crypto.SecretKey;
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.IvParameterSpec;
-import javax.crypto.spec.SecretKeySpec;
 
 import java.security.GeneralSecurityException;
 import java.security.NoSuchAlgorithmException;
@@ -55,8 +54,7 @@ public class JceTlsGostBlockCipherImpl extends JceBlockCipherImpl
         {
             String algorithm = "GOST3412_2015_K";
             SecretKeyFactory secretKeyFactory = crypto.getHelper().createSecretKeyFactory(algorithm + "_TLS_DERIVED_CIPHER_KEY");
-            secretKeyFactory.generateSecret(new SecretKeySpec(TlsUtils.longToByteArray(seqNo), "SEQ_NO")); // 1. pass the sequence number in case of TLS or (sequenceNumber|epoch) in case of DTLS
-            SecretKey key = secretKeyFactory.translateKey(baseKey.getSecretKey()); // 2. derive a new key from the key tree
+            SecretKey key = baseKey.deriveRecordKey(secretKeyFactory, seqNo); // the sequence number in case of TLS or (epoch|sequenceNumber) in case of DTLS
             if (seqNo != this.seqNo)
             {
                 if (recordVersion.isDTLS())

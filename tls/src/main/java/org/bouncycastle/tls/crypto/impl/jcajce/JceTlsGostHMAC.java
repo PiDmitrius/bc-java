@@ -1,12 +1,10 @@
 package org.bouncycastle.tls.crypto.impl.jcajce;
 
 import org.bouncycastle.tls.ProtocolVersion;
-import org.bouncycastle.tls.TlsUtils;
 
 import javax.crypto.Mac;
 import javax.crypto.SecretKey;
 import javax.crypto.SecretKeyFactory;
-import javax.crypto.spec.SecretKeySpec;
 
 import java.io.ByteArrayOutputStream;
 import java.security.GeneralSecurityException;
@@ -65,8 +63,7 @@ public class JceTlsGostHMAC extends JceTlsHMAC
         {
             String algorithm = "GOST3412_2015_K";
             SecretKeyFactory secretKeyFactory = crypto.getHelper().createSecretKeyFactory(algorithm + "_TLS_DERIVED_MAC_KEY");
-            secretKeyFactory.generateSecret(new SecretKeySpec(TlsUtils.longToByteArray(seqNo), "SEQ_NO")); // 1. pass the sequence number in case of TLS or (sequenceNumber|epoch) in case of DTLS
-            SecretKey key = secretKeyFactory.translateKey(baseKey.getSecretKey()); // 2. derive a new key from the key tree
+            SecretKey key = baseKey.deriveRecordKey(secretKeyFactory, seqNo); // the sequence number in case of TLS or (epoch|sequenceNumber) in case of DTLS
             hmac.init(key); // mac size is 16
         }
         catch (NoSuchAlgorithmException | NoSuchProviderException e)

@@ -13,6 +13,7 @@ import org.bouncycastle.util.Strings;
 import javax.crypto.SecretKey;
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.SecretKeySpec;
+import java.security.GeneralSecurityException;
 import java.security.InvalidKeyException;
 import java.security.NoSuchAlgorithmException;
 import java.security.NoSuchProviderException;
@@ -21,7 +22,17 @@ public class JceTlsSecretKey
     extends AbstractTlsSecretKey
 {
 
+    /*
+     * RFC 9189 8.1. C_1, C_2 and C_3 of TLS_GOSTR341112_256_WITH_KUZNYECHIK_CTR_OMAC
+     */
+    private static final long C_1 = 0xFFFFFFFF00000000L;
+    private static final long C_2 = 0xFFFFFFFFFFF80000L;
+    private static final long C_3 = 0xFFFFFFFFFFFFFFC0L;
+    private static final long NO_RANGE = -1L;
+
     protected final JcaTlsCrypto crypto;
+
+    private long recordRange = NO_RANGE;
 
     public JceTlsSecretKey(JcaTlsCrypto crypto, SecretKey key)
     {
@@ -165,6 +176,36 @@ public class JceTlsSecretKey
         {
             throw new RuntimeException(e);
         }
+    }
+
+    /**
+     * Derive the key of a record from this base key (RFC 9189 8.1, TLSTREE).
+     * <p>
+     * The provider keeps the three levels of the tree in the base key and renews a level only for the first number of
+     * its range. DTLS records may be lost, reordered or forged, so a number from another range than the previous one
+     * has to be preceded by the first numbers of its ranges.
+     * </p>
+     *
+     * @param seqNo the sequence number, preceded by the epoch in case of DTLS
+     */
+    synchronized SecretKey deriveRecordKey(SecretKeyFactory secretKeyFactory, long seqNo) throws GeneralSecurityException
+    {
+        long range = seqNo & C_3;
+        if (range != recordRange)
+        {
+            recordRange = NO_RANGE;
+            translateRecordKey(secretKeyFactory, seqNo & C_1);
+            translateRecordKey(secretKeyFactory, seqNo & C_2);
+            translateRecordKey(secretKeyFactory, range);
+            recordRange = range;
+        }
+        return translateRecordKey(secretKeyFactory, seqNo);
+    }
+
+    private SecretKey translateRecordKey(SecretKeyFactory secretKeyFactory, long seqNo) throws GeneralSecurityException
+    {
+        secretKeyFactory.generateSecret(new SecretKeySpec(TlsUtils.longToByteArray(seqNo), "SEQ_NO")); // 1. pass the sequence number
+        return secretKeyFactory.translateKey(secretKey); // 2. derive a new key from the key tree
     }
 
     @Override
