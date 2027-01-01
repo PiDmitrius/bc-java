@@ -128,14 +128,16 @@ public final class ProtocolVersion
     {
         return null != version
             && version.isEqualOrLaterVersionOf(CLIENT_EARLIEST_SUPPORTED_DTLS)
-            && version.isEqualOrEarlierVersionOf(CLIENT_LATEST_SUPPORTED_DTLS);
+            && version.isEqualOrEarlierVersionOf(CLIENT_LATEST_SUPPORTED_DTLS)
+            && null != version.getEquivalentTLSVersion(); // excludes { 0xFE, 0xFE }
     }
 
     static boolean isSupportedDTLSVersionServer(ProtocolVersion version)
     {
         return null != version
             && version.isEqualOrLaterVersionOf(SERVER_EARLIEST_SUPPORTED_DTLS)
-            && version.isEqualOrEarlierVersionOf(SERVER_LATEST_SUPPORTED_DTLS);
+            && version.isEqualOrEarlierVersionOf(SERVER_LATEST_SUPPORTED_DTLS)
+            && null != version.getEquivalentTLSVersion(); // excludes { 0xFE, 0xFE }
     }
 
     static boolean isSupportedTLSVersionClient(ProtocolVersion version)
@@ -394,8 +396,6 @@ public final class ProtocolVersion
             {
             case 0xFF:
                 return DTLSv10;
-            case 0xFE:
-                throw new IllegalArgumentException("{0xFE, 0xFE} is a reserved protocol version");
             case 0xFD:
                 return DTLSv12;
             case 0xFC:

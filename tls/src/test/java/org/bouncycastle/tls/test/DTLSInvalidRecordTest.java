@@ -18,15 +18,17 @@ import junit.framework.TestCase;
 
 /**
  * RFC 9147 4.5.2 / RFC 6347 4.1.2.7: invalid DTLS records SHOULD be silently discarded, preserving the
- * association. A forged record whose body is too short for the cipher (decode_error), or not a whole number of
- * blocks (decryption_failed), must be dropped just like one whose MAC fails (bad_record_mac), rather than
- * tearing the connection down with a fatal alert. This test establishes a loopback DTLS association, injects
- * such records from off-path towards each peer, and checks that application data still flows.
+ * association. A forged record whose version is not the negotiated one, or whose body is too short for the cipher
+ * (decode_error), or not a whole number of blocks (decryption_failed), must be dropped just like one whose MAC
+ * fails (bad_record_mac), rather than tearing the connection down with a fatal alert. This test establishes a
+ * loopback DTLS association, injects such records from off-path towards each peer, and checks that application
+ * data still flows.
  */
 public class DTLSInvalidRecordTest
     extends TestCase
 {
     private static final int RECORD_HEADER_LENGTH = FilteredDatagramTransport.RECORD_HEADER_LENGTH;
+    private static final int DTLSv12 = ProtocolVersion.DTLSv12.getFullVersion();
 
     public void testAEADCipherInvalidRecordsDiscarded() throws Exception
     {
@@ -34,7 +36,8 @@ public class DTLSInvalidRecordTest
          * ChaCha20-Poly1305: 16 byte tag, no explicit nonce. A 2 byte body is below the decode limit
          * (decode_error); a 40 byte body reaches the AEAD, whose tag check fails (bad_record_mac).
          */
-        implTestInvalidRecordsDiscarded(CipherSuite.TLS_ECDHE_PSK_WITH_CHACHA20_POLY1305_SHA256, new int[]{ 2, 40 });
+        implTestInvalidRecordsDiscarded(CipherSuite.TLS_ECDHE_PSK_WITH_CHACHA20_POLY1305_SHA256, DTLSv12,
+            new int[]{ 2, 40 });
     }
 
     public void testBlockCipherInvalidRecordsDiscarded() throws Exception
@@ -45,10 +48,19 @@ public class DTLSInvalidRecordTest
          * blocks, with or without encrypt-then-MAC (decryption_failed); 80 bytes decrypts and then fails the
          * MAC or padding check (bad_record_mac).
          */
-        implTestInvalidRecordsDiscarded(CipherSuite.TLS_ECDHE_PSK_WITH_AES_128_CBC_SHA256, new int[]{ 2, 65, 80 });
+        implTestInvalidRecordsDiscarded(CipherSuite.TLS_ECDHE_PSK_WITH_AES_128_CBC_SHA256, DTLSv12,
+            new int[]{ 2, 65, 80 });
     }
 
-    private void implTestInvalidRecordsDiscarded(final int cipherSuite, int[] forgedBodyLengths) throws Exception
+    public void testUnknownVersionRecordsDiscarded() throws Exception
+    {
+        // The DTLS version numbering skips { 0xFE, 0xFE }
+        implTestInvalidRecordsDiscarded(CipherSuite.TLS_ECDHE_PSK_WITH_CHACHA20_POLY1305_SHA256, 0xFEFE,
+            new int[]{ 0, 40 });
+    }
+
+    private void implTestInvalidRecordsDiscarded(final int cipherSuite, int version, int[] forgedBodyLengths)
+        throws Exception
     {
         MockPSKDTLSClient client = new MockPSKDTLSClient(null)
         {
@@ -88,11 +100,11 @@ public class DTLSInvalidRecordTest
                 int bodyLength = forgedBodyLengths[i];
 
                 // Off-path forgery towards the server (delivered by sending on the client's raw transport).
-                byte[] toServer = createForgedRecord(random, forgedSeq++, bodyLength);
+                byte[] toServer = createForgedRecord(random, version, forgedSeq++, bodyLength);
                 clientTransport.send(toServer, 0, toServer.length);
 
                 // Off-path forgery towards the client.
-                byte[] toClient = createForgedRecord(random, forgedSeq++, bodyLength);
+                byte[] toClient = createForgedRecord(random, version, forgedSeq++, bodyLength);
                 serverTransport.send(toClient, 0, toClient.length);
 
                 // Both peers must have discarded the forgery and still be able to exchange application data.
@@ -108,11 +120,11 @@ public class DTLSInvalidRecordTest
         assertNull("Server failed after forged record: " + serverThread.getFailure(), serverThread.getFailure());
     }
 
-    private static byte[] createForgedRecord(SecureRandom random, long seq, int bodyLength)
+    private static byte[] createForgedRecord(SecureRandom random, int version, long seq, int bodyLength)
     {
         byte[] record = new byte[RECORD_HEADER_LENGTH + bodyLength];
         record[0] = (byte)ContentType.application_data;
-        TlsUtils.writeVersion(ProtocolVersion.DTLSv12, record, 1);
+        TlsUtils.writeUint16(version, record, 1);
         TlsUtils.writeUint16(1, record, 3);
         TlsUtils.writeUint48(seq, record, 5);
         TlsUtils.writeUint16(bodyLength, record, 11);

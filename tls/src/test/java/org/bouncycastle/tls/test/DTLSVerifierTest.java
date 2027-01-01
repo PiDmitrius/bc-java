@@ -122,6 +122,28 @@ public class DTLSVerifierTest
         assertEquals(0, sender.sent.size());
     }
 
+    public void testUnknownVersions() throws Exception
+    {
+        byte[] body = clientHello(random, NO_COOKIE, CIPHER_SUITES, 1300);
+
+        // Includes { 0xFE, 0xFE }, which the DTLS version numbering skips
+        for (int minor = 0x00; minor <= 0xFF; ++minor)
+        {
+            byte[] record = createRecord(MESSAGE_HEADER_LENGTH + body.length);
+            writeFragment(record, RECORD_HEADER_LENGTH, body, 0, body.length);
+
+            byte[] recordVersion = Arrays.clone(record);
+            TlsUtils.writeUint16(0xFE00 | minor, recordVersion, 1);
+            assertNull(verifier.verifyRequest(CLIENT_ID, recordVersion, 0, recordVersion.length, sender));
+            receiveCookie();
+
+            byte[] clientVersion = Arrays.clone(record);
+            TlsUtils.writeUint16(0xFE00 | minor, clientVersion, RECORD_HEADER_LENGTH + MESSAGE_HEADER_LENGTH);
+            assertNull(verifier.verifyRequest(CLIENT_ID, clientVersion, 0, clientVersion.length, sender));
+            receiveCookie();
+        }
+    }
+
     public void testServerRefusesClientHelloOverItsLimit() throws Exception
     {
         byte[] body = clientHello(random, requestCookie(), CIPHER_SUITES, 1300);

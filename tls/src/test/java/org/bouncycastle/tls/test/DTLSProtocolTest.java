@@ -7,6 +7,7 @@ import java.util.Hashtable;
 import java.util.Random;
 import java.util.Vector;
 
+import org.bouncycastle.tls.AlertDescription;
 import org.bouncycastle.tls.ClientHello;
 import org.bouncycastle.tls.ContentType;
 import org.bouncycastle.tls.DTLSClientProtocol;
@@ -18,6 +19,7 @@ import org.bouncycastle.tls.DatagramTransport;
 import org.bouncycastle.tls.HandshakeType;
 import org.bouncycastle.tls.ProtocolVersion;
 import org.bouncycastle.tls.TlsExtensionsUtils;
+import org.bouncycastle.tls.TlsFatalAlert;
 import org.bouncycastle.tls.TlsServer;
 import org.bouncycastle.tls.TlsUtils;
 import org.bouncycastle.tls.crypto.TlsCrypto;
@@ -49,6 +51,27 @@ public class DTLSProtocolTest
         MockDTLSServer server = new MockDTLSServer();
 
         implTestClientServer(client, server, 25, 1500, FilteredDatagramTransport.ALWAYS_ALLOW);
+    }
+
+    public void testUnassignedVersionNotSupported() throws Exception
+    {
+        MockDTLSClient client = new MockDTLSClient(null)
+        {
+            protected ProtocolVersion[] getSupportedVersions()
+            {
+                return new ProtocolVersion[]{ ProtocolVersion.get(0xFE, 0xFE) };
+            }
+        };
+
+        try
+        {
+            new DTLSClientProtocol().connect(client, new MockDatagramAssociation(1500).getClient());
+            fail("{ 0xFE, 0xFE } was offered");
+        }
+        catch (TlsFatalAlert fatalAlert)
+        {
+            assertEquals(AlertDescription.internal_error, fatalAlert.getAlertDescription());
+        }
     }
 
     public void testFragmentedClientHello() throws Exception
